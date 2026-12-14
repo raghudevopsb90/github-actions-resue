@@ -12,3 +12,5 @@ jobs:
 ```
 
 `language` is one of `node`, `node-build`, `go`, `java`, or `python`.
+
+Set `release: false` to run only compile and unit tests. Image build, push, and deploy are skipped.

@@ -11,6 +11,11 @@ on:
         description: node, node-build, go, java, or python
         required: true
         type: string
+      release:
+        description: Build, push, and deploy after compile and unit tests
+        required: false
+        type: boolean
+        default: true
 
 env:
   AWS_REGION: us-east-1
@@ -178,6 +183,7 @@ jobs:
   build-image:
     name: Build docker image
     needs: unit-tests
+    if: inputs.release
     runs-on: roboshop
     outputs:
       image-tag: ${{ steps.meta.outputs.tag }}
