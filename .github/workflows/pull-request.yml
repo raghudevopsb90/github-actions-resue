@@ -1,0 +1,172 @@
+name: pull-request
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        description: Service name
+        required: true
+        type: string
+      language:
+        description: node, node-build, go, java, or python
+        required: true
+        type: string
+
+jobs:
+  compile:
+    name: Compile
+    runs-on: roboshop
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check language
+        run: |
+          case "${{ inputs.language }}" in
+            node|node-build|go|java|python) ;;
+            *) echo "Unsupported language: ${{ inputs.language }}"; exit 1 ;;
+          esac
+
+      - uses: actions/setup-node@v5
+        if: inputs.language == 'node' || inputs.language == 'node-build'
+        with:
+          node-version: "20"
+
+      - name: Install Node dependencies
+        if: inputs.language == 'node' || inputs.language == 'node-build'
+        run: npm install
+
+      - name: Compile Node service
+        if: inputs.language == 'node'
+        run: |
+          echo "${{ inputs.component }} is plain Node.js. No compile step is required."
+          node --check server.js
+          echo "Syntax check passed."
+
+      - name: Compile frontend
+        if: inputs.language == 'node-build'
+        run: npm run build
+
+      - uses: actions/setup-go@v6
+        if: inputs.language == 'go'
+        with:
+          go-version: "1.22"
+
+      - name: Compile Go service
+        if: inputs.language == 'go'
+        run: go mod tidy && CGO_ENABLED=0 go build -o ${{ inputs.component }} .
+
+      - uses: actions/setup-java@v5
+        if: inputs.language == 'java'
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Compile Java service
+        if: inputs.language == 'java'
+        run: mvn -B package -DskipTests
+
+      - name: Install Python dependencies
+        if: inputs.language == 'python'
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+
+      - name: Compile Python service
+        if: inputs.language == 'python'
+        run: |
+          echo "${{ inputs.component }} is Python. No compile step is required."
+          .venv/bin/python -m compileall -q .
+
+  unit-tests:
+    name: Unit tests
+    needs: compile
+    runs-on: roboshop
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        if: inputs.language == 'node' || inputs.language == 'node-build'
+        with:
+          node-version: "20"
+
+      - name: Install Node dependencies
+        if: inputs.language == 'node' || inputs.language == 'node-build'
+        run: npm install
+
+      - name: Run Node unit tests
+        if: inputs.language == 'node'
+        run: |
+          if compgen -G "*.test.js" > /dev/null || compgen -G "test/**/*.js" > /dev/null; then
+            node --test
+          else
+            echo "No unit tests found. Skipping."
+          fi
+
+      - name: Run frontend unit tests
+        if: inputs.language == 'node-build'
+        run: |
+          tests=$(find . -path ./node_modules -prune -o -type f \( -name '*.test.js' -o -name '*.spec.js' \) -print)
+          if [ -z "$tests" ] || ! npm run | grep -q '^  test$'; then
+            echo "No unit tests found. Skipping."
+            exit 0
+          fi
+          npm test
+
+      - uses: actions/setup-go@v6
+        if: inputs.language == 'go'
+        with:
+          go-version: "1.22"
+
+      - name: Run Go unit tests
+        if: inputs.language == 'go'
+        run: |
+          if find . -name '*_test.go' | grep -q .; then
+            go test ./...
+          else
+            echo "No unit tests found. Skipping."
+          fi
+
+      - uses: actions/setup-java@v5
+        if: inputs.language == 'java'
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run Java unit tests
+        if: inputs.language == 'java'
+        run: |
+          if [ -d src/test ]; then
+            mvn -B test
+          else
+            echo "No unit tests found. Skipping."
+          fi
+
+      - name: Install Python dependencies
+        if: inputs.language == 'python'
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+
+      - name: Run Python unit tests
+        if: inputs.language == 'python'
+        run: |
+          tests=$(find . -path ./.venv -prune -o -type f \( -name 'test_*.py' -o -name '*_test.py' \) -print)
+          if [ -z "$tests" ]; then
+            echo "No unit tests found. Skipping."
+            exit 0
+          fi
+          set +e
+          .venv/bin/python -m unittest discover
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+          if [ "$status" -eq 5 ]; then
+            echo "No unit tests ran. Continuing."
+            exit 0
+          fi
+          exit "$status"
+
