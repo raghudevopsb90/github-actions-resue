@@ -13,4 +13,13 @@ jobs:
 
 `language` is one of `node`, `node-build`, `go`, `java`, or `python`.
 
-Set `release: false` to run only compile and unit tests. Image build, push, and deploy are skipped.
+Pull requests call `pull-request.yml`, which runs compile and unit tests only.
+
+```yaml
+jobs:
+  checks:
+    uses: raghudevopsb90/github-actions-resue/.github/workflows/pull-request.yml@main
+    with:
+      component: cart
+      language: node
+```
