@@ -76,7 +76,7 @@ jobs:
           helm repo update
 
       - name: Configure EKS access
-        run: aws eks update-kubeconfig --name learn-eks
+        run: aws eks update-kubeconfig --name roboshop-dev-eks
 
       - name: Deploy to dev
         run: |
